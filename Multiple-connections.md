@@ -28,4 +28,4 @@ export class StatsService {
 - Relationships, cascades, transactions and validators work within a connection. A relationship can not reference a model of another connection.
 - The injection tokens are available with `getEntityManagerToken(name)`, `getEntityRepositoryToken(model.name, name)`, `getConnectionToken(name)` and `getConfigToken(name)`, for example to override them in tests.
 
-Next: [Upgrade from v0.14 to v0.15](https://github.com/Pop-Code/nestjs-mongo/wiki/Upgrade-from-v0.14-to-v0.15)
+Next: [Upgrade to v0.16](https://github.com/Pop-Code/nestjs-mongo/wiki/Upgrade-to-v0.16)

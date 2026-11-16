@@ -1,12 +1,12 @@
 ## Summary
 
-v0.15 adds support for **NestJS 12** and the **mongodb driver 7**.
+v0.16 adds support for **NestJS 12** and the **mongodb driver 7**. The changes below apply when upgrading from v0.14 or v0.15.
 
 ## Requirements
 
 - Node.js **22.12** or later (NestJS 12 is published as ESM only and is loaded with `require(esm)`).
 - `mongodb` **7** (peer dependency): `npm install mongodb@7`. The driver supports MongoDB server 4.4 to 9.0.
-  Read the driver upgrade notes for the changes between 4.x and 7.x: <https://www.mongodb.com/docs/drivers/node/current/upgrade/>.
+  Read the driver upgrade notes for the changes since your driver version (4.x or 6.x): <https://www.mongodb.com/docs/drivers/node/current/upgrade/>.
 - `@nestjs/common` and `@nestjs/core` 10, 11 or 12, `class-validator` 0.14 or 0.15, `reflect-metadata` 0.1 or 0.2.
 
 ## Changes

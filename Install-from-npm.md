@@ -28,11 +28,12 @@ Enable decorators in your `tsconfig.json` (a NestJS project already does):
 
 | nestjs-mongo | NestJS     | mongodb driver | MongoDB server | Node.js  |
 | ------------ | ---------- | -------------- | -------------- | -------- |
-| 0.15.x       | 10, 11, 12 | 7.x            | 4.4 to 9.0     | >= 22.12 |
+| 0.16.x       | 10, 11, 12 | 7.x            | 4.4 to 9.0     | >= 22.12 |
+| 0.15.x       | 11         | 6.x            | 4.0 to 8.0     | >= 20    |
 | 0.14.x       | 8, 9       | 4.x            | 3.6 to 6.0     | >= 14    |
 
 Transactions and change streams require a replica set (a single node replica set is fine for development).
 
-Upgrading from v0.14? See [Upgrade from v0.14 to v0.15](https://github.com/Pop-Code/nestjs-mongo/wiki/Upgrade-from-v0.14-to-v0.15).
+Upgrading from v0.14 or v0.15? See [Upgrade to v0.16](https://github.com/Pop-Code/nestjs-mongo/wiki/Upgrade-to-v0.16).
 
 Next: [Getting started](https://github.com/Pop-Code/nestjs-mongo/wiki/Getting-started)

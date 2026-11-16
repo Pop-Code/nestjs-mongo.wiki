@@ -19,6 +19,6 @@ It does not hide the driver: queries are plain mongodb filters and cursors are n
 * [Serialization](https://github.com/Pop-Code/nestjs-mongo/wiki/Serialization)
 * [Change streams](https://github.com/Pop-Code/nestjs-mongo/wiki/Change-streams)
 * [Multiple connections](https://github.com/Pop-Code/nestjs-mongo/wiki/Multiple-connections)
-* [Upgrade from v0.14 to v0.15](https://github.com/Pop-Code/nestjs-mongo/wiki/Upgrade-from-v0.14-to-v0.15)
+* [Upgrade to v0.16](https://github.com/Pop-Code/nestjs-mongo/wiki/Upgrade-to-v0.16)
 * [API](https://pop-code.github.io/nestjs-mongo)
 * [Changelog](https://github.com/Pop-Code/nestjs-mongo/blob/master/CHANGELOG.md)
