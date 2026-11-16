@@ -41,8 +41,8 @@ when the document was changed since the entity was loaded, instead of overwritin
 ```ts
 import { Collection, Entity, Version } from 'nestjs-mongo';
 
-@Collection('documents')
-export class Document extends Entity {
+@Collection('notes')
+export class Note extends Entity {
     @IsString()
     content: string;
 
@@ -52,9 +52,9 @@ export class Document extends Entity {
 ```
 
 ```ts
-const doc = await this.documents.findOneOrFail({ _id: id }); // version 3
-doc.content = 'new content';
-await this.documents.save(doc); // updates only if the version is still 3, then doc.version is 4
+const note = await this.notes.findOneOrFail({ _id: id }); // version 3
+note.content = 'new content';
+await this.notes.save(note); // updates only if the version is still 3, then note.version is 4
 ```
 
 - The version is 1 on insert, and incremented by each update: `save()`, `patch()`, and the atomic updates (`updateOne`, `updateMany`, `findOneAndUpdate`, `upsert`)

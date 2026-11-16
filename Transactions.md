@@ -12,12 +12,15 @@ import { Transactional } from 'nestjs-mongo';
 
 @Injectable()
 export class OrderService {
-    constructor(@InjectEntityManager() private readonly em: EntityManager) {}
+    constructor(
+        @InjectEntityManager() private readonly em: EntityManager,
+        private readonly invoiceService: InvoiceService
+    ) {}
 
     @Transactional()
     async checkout(customerId: ObjectId) {
         const order = await this.em.save(Object.assign(new Order(), { customerId }));
-        await this.invoices.create(order); // runs in the same transaction, even if it is @Transactional() too
+        await this.invoiceService.create(order); // runs in the same transaction, even if it is @Transactional() too
         await this.em.deleteOne(Cart, { customerId });
         return order;
     }
