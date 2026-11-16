@@ -11,18 +11,25 @@ The errors of the module are NestJS HTTP exceptions: thrown from a controller, t
 
 ## Catch them
 
-The atomic updates are not validated, so a duplicate value is only detected by the unique index:
+Most of the time, let the errors go: thrown from a controller, they become the right response. Catch one when you want another answer.
+
+The [atomic updates](https://github.com/Pop-Code/nestjs-mongo/wiki/Atomic-updates) are not validated, so a `sku` already used is only detected by the unique
+index of `@IsUnique()`, with a `DuplicateKeyException`. In the `ProductService` of [Finding entities](https://github.com/Pop-Code/nestjs-mongo/wiki/Finding-entities)
+(`this.products` is the repository of the `Product` model), this method answers a `400` with a clear message instead of the `409`:
 
 ```ts
 import { DuplicateKeyException } from 'nestjs-mongo';
 
-try {
-    await this.products.updateOne({ _id: id }, { $set: { sku } });
-} catch (e) {
-    if (e instanceof DuplicateKeyException) {
-        throw new BadRequestException(`The sku ${sku} is already used`); // a 400 instead of the 409
+// in ProductService
+async changeSku(id: ObjectId, sku: string): Promise<void> {
+    try {
+        await this.products.updateOne({ _id: id }, { $set: { sku } });
+    } catch (e) {
+        if (e instanceof DuplicateKeyException) {
+            throw new BadRequestException(`The sku ${sku} is already used`); // a 400 instead of the 409
+        }
+        throw e;
     }
-    throw e;
 }
 ```
 

@@ -64,14 +64,37 @@ Compile the migrations first (`--migrations` loads a JavaScript module), or run 
 
 ## From code
 
-```ts
-import { MigrationRunner } from 'nestjs-mongo';
+`MigrationRunner` runs the migrations from your code, for example from an admin endpoint or your own command. It needs the `EntityManager` of the connection:
 
-const runner = new MigrationRunner(em); // or new MigrationRunner(em, 'my_migrations')
-await runner.pending(migrations); // the migrations that are not executed
-await runner.up(migrations); // the names of the executed migrations
-await runner.down(migrations, 1); // the names of the reverted migrations
-await runner.executed(); // [{ name, executedAt }]
+```ts
+import { Injectable } from '@nestjs/common';
+import { EntityManager, InjectEntityManager, MigrationRunner } from 'nestjs-mongo';
+
+import { migrations } from './migrations';
+
+@Injectable()
+export class MigrationService {
+    private readonly runner: MigrationRunner;
+
+    constructor(@InjectEntityManager() em: EntityManager) {
+        this.runner = new MigrationRunner(em); // or new MigrationRunner(em, 'my_migrations') for another collection
+    }
+
+    async status() {
+        return {
+            executed: await this.runner.executed(), // [{ name, executedAt }]
+            pending: await this.runner.pending(migrations) // the migrations not executed yet
+        };
+    }
+
+    async migrate() {
+        return await this.runner.up(migrations); // the names of the executed migrations
+    }
+
+    async rollback() {
+        return await this.runner.down(migrations, 1); // the names of the reverted migrations
+    }
+}
 ```
 
 `runCli(args)` runs the command line from code, for example in your own console command.

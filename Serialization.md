@@ -1,8 +1,12 @@
 Serialization turns entities into plain objects (for a response), and plain objects into entities (from a request body).
 
+The examples use the `UserService` of [Getting started](https://github.com/Pop-Code/nestjs-mongo/wiki/Getting-started)
+(`this.users` is the repository of the `User` model, and `get(id)` returns a user or throws a `404`), and a `UserController` that calls it.
+
 ## Entity to plain object
 
-Models extend `Entity`, which has two methods:
+To answer a request, a controller returns entities. The `User` model below has a `passwordHash` that must never leave the server,
+and a `displayName` getter computed from the other properties:
 
 ```ts
 @Collection('users')
@@ -23,13 +27,27 @@ export class User extends Entity {
 }
 ```
 
-```ts
-user.serialize();
-// { _id: '665f…', email: 'ada@example.com', name: 'Ada', createdAt: Date }
+Every entity has two methods to turn it into a plain object, `serialize()` and `toJSON()`:
 
-user.toJSON(); // what JSON.stringify and the NestJS responses use
-// { _id: '665f…', email: 'ada@example.com', name: 'Ada', createdAt: '2026-11-16T10:00:00.000Z', displayName: 'Ada <ada@example.com>' }
+```ts
+@Controller('users')
+export class UserController {
+    constructor(private readonly userService: UserService) {}
+
+    @Get(':id')
+    async get(@Param('id', ObjectIdPipe) id: ObjectId) {
+        const user = await this.userService.get(id);
+
+        return user; // NestJS calls user.toJSON():
+        // { _id: '665f…', email: 'ada@example.com', name: 'Ada', createdAt: '2026-11-16T10:00:00.000Z', displayName: 'Ada <ada@example.com>' }
+
+        // or return user.serialize(), built with class-transformer:
+        // { _id: '665f…', email: 'ada@example.com', name: 'Ada', createdAt: Date }
+    }
+}
 ```
+
+In both, `passwordHash` is removed by its `@Exclude()`. They differ on the getters and on the class-transformer features:
 
 | Method        | Built with                                       | ObjectIds   | Dates          | Getters                    | `@Exclude()` | `@Expose()` |
 | ------------- | ------------------------------------------------ | ----------- | -------------- | -------------------------- | ------------ | ----------- |
@@ -40,10 +58,14 @@ Both remove the properties that start with `__`. Returning an entity from a cont
 
 ## Plain object to entity
 
-`fromPlain()` creates an entity from a plain object, for example a request body:
+A request body is a plain object: its dates and ids are strings, and it has no methods. `fromPlain()` creates an instance of the model from it:
 
 ```ts
-const user = this.users.fromPlain({ email: 'ada@example.com', name: 'Ada' }); // a User instance
+// in UserService
+async registerFrom(body: { email: string; name: string; address?: { street: string; city: string } }): Promise<User> {
+    const user = this.users.fromPlain(body); // a User instance, body.address becomes an Address instance
+    return await this.users.save(user);
+}
 ```
 
 The values are converted with the decorators of the model (see [Embedded documents and types](https://github.com/Pop-Code/nestjs-mongo/wiki/Embedded-documents-and-types)):
@@ -55,12 +77,17 @@ class-transformer's `plainToInstance()`.
 
 ## Merge into an entity
 
-`merge()` copies data into an existing entity:
+`merge()` copies a part of a request body (a partial update) into an entity you loaded. Sub objects are merged, so the client can send only
+the properties it changes:
 
 ```ts
-const user = await this.users.findOneOrFail({ _id: id });
-this.users.merge(user, { name: 'Ada L.', address: { city: 'London' } });
-// name is replaced, address.city is replaced, address.street is kept
+// in UserService
+async update(id: ObjectId, changes: Partial<User>): Promise<User> {
+    const user = await this.users.findOneOrFail({ _id: id }); // { name: 'Ada', address: { street: '1 main street', city: 'Paris' } }
+    this.users.merge(user, changes); // changes: { name: 'Ada L.', address: { city: 'London' } }
+    // user: { name: 'Ada L.', address: { street: '1 main street', city: 'London' } }
+    return await this.users.save(user);
+}
 ```
 
 | Value of the data   | In the entity                                           |
@@ -75,7 +102,8 @@ this.users.merge(user, { name: 'Ada L.', address: { city: 'London' } });
 
 ## Slugs
 
-`@Slugify` fills an empty property with a slug (with [slugify](https://github.com/simov/slugify)) when an entity is created with `fromPlain()`:
+A slug is the readable part of a url (`/products/summer-t-shirt`). `@Slugify` creates it from other properties
+(with [slugify](https://github.com/simov/slugify)) when an entity is created with `fromPlain()` and has no slug yet:
 
 ```ts
 @Collection('products')
@@ -90,7 +118,11 @@ export class Product extends Entity {
 ```
 
 ```ts
-this.products.fromPlain({ name: 'Summer T-shirt' }).slug; // 'summer-t-shirt'
+// in ProductService (this.products is the repository of the Product model)
+async create(body: { name: string; price: number }): Promise<Product> {
+    const product = this.products.fromPlain(body); // product.slug is 'summer-t-shirt' for the name 'Summer T-shirt'
+    return await this.products.save(product);
+}
 ```
 
 | Option     | Does                                                                         |

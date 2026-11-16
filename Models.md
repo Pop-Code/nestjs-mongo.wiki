@@ -35,6 +35,10 @@ export class User extends Entity {
 @Collection('products')
 export class Product extends Entity {
     @IsString()
+    @IsUnique()
+    sku: string; // the product reference, like 'TSHIRT-01'
+
+    @IsString()
     name: string;
 
     @IsNumber()

@@ -1,4 +1,8 @@
-With `cascade: [CascadeType.DELETE]`, deleting an entity also deletes the entities related to it.
+MongoDB does not delete the documents that reference a deleted document: the reviews of a deleted product would stay, pointing to nothing.
+With `cascade: [CascadeType.DELETE]` on a [relationship](https://github.com/Pop-Code/nestjs-mongo/wiki/Relationships), deleting an entity also deletes
+the entities related to it.
+
+There are two directions, depending on where the `_id` is stored.
 
 ## From the parent to the children
 
@@ -14,8 +18,14 @@ export class Review extends Entity {
 }
 ```
 
+A review stores the `_id` of its product, so the cascade goes from the product to its reviews. In the `ProductService` of
+[Finding entities](https://github.com/Pop-Code/nestjs-mongo/wiki/Finding-entities) (`this.products` is the repository of the `Product` model):
+
 ```ts
-await this.products.deleteOne({ _id: tshirt._id }); // also deletes the reviews whose productId is the t-shirt
+// in ProductService
+async remove(id: ObjectId): Promise<void> {
+    await this.products.deleteOne({ _id: id }); // also deletes the reviews whose productId is id
+}
 ```
 
 ## From the owner to the list
@@ -31,8 +41,17 @@ export class Gallery extends Entity {
 }
 ```
 
+A gallery stores the list of its pictures, so the cascade goes from the gallery to the pictures of the list. In a `GalleryService`:
+
 ```ts
-await this.galleries.deleteOne({ _id: gallery._id }); // also deletes the pictures of pictureIds
+@Injectable()
+export class GalleryService {
+    constructor(@InjectRepository(Gallery) private readonly galleries: EntityRepository<Gallery>) {}
+
+    async remove(id: ObjectId): Promise<void> {
+        await this.galleries.deleteOne({ _id: id }); // also deletes the pictures of its pictureIds
+    }
+}
 ```
 
 ## Rules

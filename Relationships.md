@@ -50,16 +50,28 @@ export class Order extends Entity {
 
 ## Validation
 
-`@IsValidRelationship()` checks on save that the referenced documents exist:
+MongoDB does not check that the `userId` of an order is the `_id` of an existing user. `@IsValidRelationship()` does it when the order is saved:
+it loads the referenced documents, and the validation fails when one does not exist.
+
+In the `OrderService` of [Aggregations](https://github.com/Pop-Code/nestjs-mongo/wiki/Aggregations) (`this.orders` is the repository of the `Order` model):
 
 ```ts
-const order = Object.assign(new Order(), { userId: new ObjectId(), productIds: [] });
-await this.orders.save(order); // EntityValidationException, error: "The property userId contains an invalid relationship"
+// in OrderService
+async create(userId: ObjectId, productIds: ObjectId[]): Promise<Order> {
+    const order = Object.assign(new Order(), { userId, productIds });
+    // an unknown userId throws an EntityValidationException,
+    // with the error "The property userId contains an invalid relationship"
+    return await this.orders.save(order);
+}
 ```
 
-For a list, the ids are checked with one query, and the error gives the index of each invalid id.
+For a list (`productIds`), all the ids are checked with one query, and the error gives the position of each invalid id:
+`The property productIds contains an invalid relationship 665f… at index 2`.
 
-Add your own rule with `with`: an async function that receives the entity and the loaded relationship, and returns `true` or an error message:
+Add `@IsOptional()` for a relationship that can be empty: an empty value is then valid, and a set value must exist.
+
+Add your own rule with `with`: an async function that receives the entity and the loaded relationship (an entity, or a list for `isArray`),
+and returns `true` when it is valid, or the error message. Here, an order can only contain products in stock:
 
 ```ts
 @Relationship({ type: () => Product, isArray: true })

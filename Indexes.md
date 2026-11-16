@@ -73,12 +73,19 @@ Some decorators also create an index:
 | `autoIndex: false`   | does not create the indexes                                                                                          |
 | `syncIndexes: true`  | drops the indexes of the collection that are not declared, recreates the changed ones, then creates the missing ones |
 
-The manager can also do it on demand:
+The `EntityManager` can also do it on demand, for example from an admin command when `autoIndex` is off:
 
 ```ts
-await em.createIndexs(Product); // create the declared indexes
-await em.syncIndexes(Product); // synchronize them
-em.getIndexDescriptions(Product); // the declared indexes, with their names
+@Injectable()
+export class IndexService {
+    constructor(@InjectEntityManager() private readonly em: EntityManager) {}
+
+    async rebuild() {
+        await this.em.createIndexs(Product); // creates the declared indexes
+        await this.em.syncIndexes(Product); // or: synchronizes them
+        return this.em.getIndexDescriptions(Product); // the declared indexes, with their names
+    }
+}
 ```
 
 Next: [Finding entities](https://github.com/Pop-Code/nestjs-mongo/wiki/Finding-entities)

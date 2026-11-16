@@ -57,10 +57,16 @@ The repositories delegate to the `EntityManager` of the connection. Inject it to
 it has the same methods, with the model as first argument.
 
 ```ts
-constructor(@InjectEntityManager() private readonly em: EntityManager) {}
+@Injectable()
+export class AccountService {
+    constructor(@InjectEntityManager() private readonly em: EntityManager) {}
 
-const user = await this.em.findById(User, userId);
-const orders = await (await this.em.find(Order, { userId })).toArray();
+    async account(userId: ObjectId) {
+        const user = await this.em.findOneOrFail(User, { _id: userId }); // the model is the first argument
+        const orders = await (await this.em.find(Order, { userId })).toArray();
+        return { user, orders };
+    }
+}
 ```
 
 ## `EntityService`

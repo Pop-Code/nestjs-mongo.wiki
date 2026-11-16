@@ -43,13 +43,27 @@ A `@Transactional()` method called inside a transaction of the same connection j
 
 ## `withTransaction()`
 
-The same for a function, which returns its result:
+When only a part of a method must be in a transaction, or when the code is not in a class, use `withTransaction()` of the
+`EntityManager`: it runs a function in a transaction and returns its result. Here, the `OrderService` above also receives the manager:
 
 ```ts
-const order = await this.em.withTransaction(async () => {
-    await this.products.updateOne({ _id: productId }, { $inc: { stock: -1 } });
-    return await this.orders.save(Object.assign(new Order(), { userId, productIds: [productId] }));
-});
+@Injectable()
+export class OrderService {
+    constructor(
+        @InjectRepository(Order) private readonly orders: EntityRepository<Order>,
+        @InjectRepository(Product) private readonly products: EntityRepository<Product>,
+        @InjectEntityManager() private readonly em: EntityManager
+    ) {}
+
+    async buyNow(userId: ObjectId, productId: ObjectId): Promise<Order> {
+        const order = await this.em.withTransaction(async () => {
+            await this.products.updateOne({ _id: productId }, { $inc: { stock: -1 } });
+            return await this.orders.save(Object.assign(new Order(), { userId, productIds: [productId] }));
+        });
+        // the transaction is committed here
+        return order;
+    }
+}
 ```
 
 ## Rules
@@ -78,22 +92,28 @@ export class AppModule implements NestModule {
 }
 ```
 
+Then, in a service called during the request (with the `EntityManager` injected as `this.em`), set the session of the context.
+Every operation of the manager and of the repositories during this request then uses it:
+
 ```ts
-const session = this.em.getClient().startSession();
-this.em.setSessionContext(session); // every operation of this request now uses the session
-try {
-    await session.withTransaction(async () => {
-        /* ... */
-    });
-} finally {
-    this.em.clearSessionContext();
-    await session.endSession();
+// in a service that injects @InjectEntityManager() private readonly em: EntityManager
+async runInRequestTransaction(work: () => Promise<void>): Promise<void> {
+    const session = this.em.getClient().startSession();
+    this.em.setSessionContext(session); // the operations of this request now use the session
+    try {
+        await session.withTransaction(work);
+    } finally {
+        this.em.clearSessionContext();
+        await session.endSession();
+    }
 }
 ```
 
 Outside of a request (a script, a queue consumer), open a context with `runInSessionContext(async () => { ... })`.
 
-| Method                             | Does                                                                                     |
+The methods of the `EntityManager` (`em` is the manager) and the functions of the module:
+
+| Method or function                 | Does                                                                                     |
 | ---------------------------------- | ---------------------------------------------------------------------------------------- |
 | `em.setSessionContext(session)`    | sets the session of the current context (throws `No session context` outside of one)    |
 | `em.getSessionContext()`           | the `{ session }` of the current context, or `undefined`                                 |

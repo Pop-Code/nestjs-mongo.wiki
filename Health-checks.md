@@ -44,6 +44,6 @@ export class HealthModule {}
 `pingCheck(key, options)` runs the `ping` command on a connection: the indicator is `up` when the server answers before the `timeout`
 (1000 ms by default), and `down` with the error message otherwise (`timeout of 1000ms exceeded`, an unknown connection...).
 
-Without terminus, `em.ping()` resolves `true` when the server answers.
+Without terminus, the `ping()` method of the `EntityManager` resolves `true` when the server answers.
 
 Next: [Testing](https://github.com/Pop-Code/nestjs-mongo/wiki/Testing)

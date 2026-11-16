@@ -54,9 +54,16 @@ export class User extends Entity {
 }
 ```
 
+The hooks run by themselves when the entity is saved or loaded. In the `UserService` of [Getting started](https://github.com/Pop-Code/nestjs-mongo/wiki/Getting-started)
+(`this.users` is the repository of the `User` model), registering a user only sets its properties:
+
 ```ts
-const user = Object.assign(new User(), { email: 'Ada@Example.com', __password: 'secret' });
-await this.users.save(user); // email is lowercased, passwordHash is set, then the user is validated and inserted
+// in UserService
+async register(email: string, password: string): Promise<User> {
+    const user = Object.assign(new User(), { email, __password: password });
+    // save() runs normalize() and hashPassword(), then validates and inserts the user
+    return await this.users.save(user); // register('Ada@Example.com', 'secret'): email 'ada@example.com', passwordHash set
+}
 ```
 
 ## The hooks

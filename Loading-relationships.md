@@ -6,13 +6,22 @@ Three ways to load the entities a relationship references. Pick the one that fit
 | a list of entities           | `populate()`                | one per related model         |
 | a filter                     | `findWithRelationships()`   | one aggregation for everything |
 
+An `Order` of [Models](https://github.com/Pop-Code/nestjs-mongo/wiki/Models) stores a `userId` and a list of `productIds`, not the user and the products.
+To show an order with its user and its products, you load them. The examples are methods of the `OrderService` of
+[Aggregations](https://github.com/Pop-Code/nestjs-mongo/wiki/Aggregations) (`this.orders` is the repository of the `Order` model).
+
 ## For one entity
 
-```ts
-const order = await this.orders.findOneOrFail({ _id: id });
+`getRelationship()` loads the entity of a property, `getRelationships()` the entities of a list:
 
-const user = await this.orders.getRelationship<User>(order, 'userId'); // User | undefined
-const products = await this.orders.getRelationships<Product>(order, 'productIds'); // Product[]
+```ts
+// in OrderService
+async details(id: ObjectId) {
+    const order = await this.orders.findOneOrFail({ _id: id });
+    const user = await this.orders.getRelationship<User>(order, 'userId'); // User | undefined
+    const products = await this.orders.getRelationships<Product>(order, 'productIds'); // Product[]
+    return { order, user, products };
+}
 ```
 
 - `getRelationship()` is for a single relationship, `getRelationships()` for an `isArray` one. Using the wrong one throws an error.
@@ -25,11 +34,15 @@ Loading the user of each order would run one query per order. `populate()` runs 
 by the hex string of their `_id`:
 
 ```ts
-const orders = await (await this.orders.find({ status: 'paid' })).toArray();
-const users = await this.orders.populate<User>(orders, 'userId'); // Map<string, User>
+// in OrderService
+async paidOrdersWithUsers() {
+    const orders = await (await this.orders.find({ status: 'paid' })).toArray();
+    const users = await this.orders.populate<User>(orders, 'userId'); // one query for all the users: Map<string, User>
 
-for (const order of orders) {
-    const user = users.get(order.userId.toHexString());
+    return orders.map((order) => ({
+        order,
+        user: users.get(order.userId.toHexString()) // the user of this order
+    }));
 }
 ```
 
@@ -40,17 +53,20 @@ It works with `isArray` relationships (all the ids of all the entities) and with
 `findWithRelationships()` finds the entities that match a filter and loads their relationships, in one aggregation (`$lookup`):
 
 ```ts
-const results = await this.orders.findWithRelationships({ status: 'paid' }, ['userId', 'productIds'], {
-    sort: { createdAt: -1 },
-    limit: 20
-});
+// in OrderService
+async latestPaidOrders() {
+    const results = await this.orders.findWithRelationships(
+        { status: 'paid' }, // the filter of the orders
+        ['userId', 'productIds'], // the relationships to load
+        { sort: { createdAt: -1 }, limit: 20 }
+    );
 
-for (const { entity, relationships } of results) {
-    entity; // the Order
-    if (relationships.userId instanceof User) {
-        relationships.userId.email; // a User, typed after the instanceof check
-    }
-    relationships.productIds; // the list of the Products that exist
+    return results.map(({ entity, relationships }) => ({
+        order: entity, // the Order
+        // a User, or undefined: instanceof checks it and gives its type
+        email: relationships.userId instanceof User ? relationships.userId.email : undefined,
+        products: relationships.productIds // the Products of the order that exist
+    }));
 }
 ```
 

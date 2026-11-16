@@ -36,9 +36,15 @@ export class User extends Entity {
 }
 ```
 
+When a user is loaded, its `address` is an `Address` instance, so its getter works. In the `UserService` of
+[Saving entities](https://github.com/Pop-Code/nestjs-mongo/wiki/Saving-entities) (`this.users` is the repository of the `User` model):
+
 ```ts
-const user = await this.users.findOneOrFail({ email: 'ada@example.com' });
-user.address?.label; // '1 main street, Paris'
+// in UserService
+async shippingLabel(id: ObjectId): Promise<string | undefined> {
+    const user = await this.users.findOneOrFail({ _id: id });
+    return user.address?.label; // '1 main street, Paris'
+}
 ```
 
 The embedded documents are saved as plain sub documents. Add `@ValidateNested()` to validate them: without it, their decorators are not checked.
