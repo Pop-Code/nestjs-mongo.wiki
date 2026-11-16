@@ -1,91 +1,105 @@
-## From plain objects
+Serialization turns entities into plain objects (for a response), and plain objects into entities (from a request body).
 
-`fromPlain()` (on the manager or a repository) builds a model instance, for example from a request body, with the
-[loading decorators](https://github.com/Pop-Code/nestjs-mongo/wiki/Entities-and-repositories#loading-documents) of the model:
+## Entity to plain object
 
-```ts
-const user = this.users.fromPlain(body); // a User instance, ObjectId strings become ObjectId
-```
-
-Pass class-transformer options (`fromPlain(body, { groups: ['admin'] })`) to build the instance with class-transformer's `plainToInstance()` instead.
-
-`merge(entity, data)` merges data into an existing entity: the sub objects are merged (their other properties are kept), the arrays and the
-other values replace the values of the entity (`null` included), and the `undefined` values of `data` are ignored. It is what `EntityService.update()` uses.
-
-Properties starting with `__`, and the `__proto__`, `constructor` and `prototype` keys, are excluded from the transformations: use the `__` prefix for runtime-only state.
-
-## To plain objects
-
-Models extend `Entity`, which is `@Serializable()`. It adds two methods:
-
-| Method        | Returns                                                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `serialize()` | a plain object built with class-transformer (`instanceToPlain`): `@Exclude()` / `@Expose()` apply, ObjectIds become hex strings                                    |
-| `toJSON()`    | the own properties and the getters, without the `__` properties and the `@Exclude()` properties and getters. `JSON.stringify` (and so NestJS responses) uses it |
+Models extend `Entity`, which has two methods:
 
 ```ts
 @Collection('users')
 export class User extends Entity {
-    @IsString()
-    firstName: string;
+    @IsEmail()
+    email: string;
 
     @IsString()
-    lastName: string;
+    name: string;
 
-    @Exclude({ toPlainOnly: true })
+    @Exclude({ toPlainOnly: true }) // never in the output
     @IsString()
     passwordHash: string;
 
-    get fullName() {
-        return `${this.firstName} ${this.lastName}`;
+    get displayName() {
+        return `${this.name} <${this.email}>`;
     }
 }
-
-@Get(':id')
-async get(@Param('id', RequiredRelationshipPipe) user: User) {
-    return user.serialize(); // no passwordHash, _id as a string
-}
 ```
-
-Returning the entity itself (`return user;`) goes through `toJSON()`: `passwordHash` is not in the response either, but the ObjectIds are not converted by class-transformer.
-
-`@Serializable()` works on any class (`Filter` and `PaginatedData` use it too).
-
-## ObjectId properties
-
-Use `@TypeObjectId()` for an `ObjectId` property that is not a relationship (`@Relationship` already does it), and `@TypeObjectId(true)` for an array:
 
 ```ts
-@TypeObjectId()
-ownerId: ObjectId;
+user.serialize();
+// { _id: '665f…', email: 'ada@example.com', name: 'Ada', createdAt: Date }
 
-@TypeObjectId(true)
-viewerIds: ObjectId[];
+user.toJSON(); // what JSON.stringify and the NestJS responses use
+// { _id: '665f…', email: 'ada@example.com', name: 'Ada', createdAt: '2026-11-16T10:00:00.000Z', displayName: 'Ada <ada@example.com>' }
 ```
 
-The value becomes an `ObjectId` in `fromPlain()` and a hex string in `serialize()`.
+| Method        | Built with                                       | ObjectIds   | Dates          | Getters                    | `@Exclude()` | `@Expose()` |
+| ------------- | ------------------------------------------------ | ----------- | -------------- | -------------------------- | ------------ | ----------- |
+| `serialize()` | class-transformer `instanceToPlain()`            | hex strings | `Date`         | with `@Expose()` only      | applied      | applied     |
+| `toJSON()`    | the own properties and the getters of the class  | hex strings | ISO strings    | the getters of the class   | applied      | not applied |
+
+Both remove the properties that start with `__`. Returning an entity from a controller uses `toJSON()`.
+
+## Plain object to entity
+
+`fromPlain()` creates an entity from a plain object, for example a request body:
+
+```ts
+const user = this.users.fromPlain({ email: 'ada@example.com', name: 'Ada' }); // a User instance
+```
+
+The values are converted with the decorators of the model (see [Embedded documents and types](https://github.com/Pop-Code/nestjs-mongo/wiki/Embedded-documents-and-types)):
+an `ObjectId` hex string of a relationship becomes an `ObjectId`, a sub object of an `@Embedded` property becomes an instance...
+The properties that start with `__`, and the `__proto__`, `constructor` and `prototype` keys, are ignored.
+
+To use class-transformer options (`groups`, `excludeExtraneousValues`...), pass them: `fromPlain(body, { groups: ['admin'] })` creates the instance with
+class-transformer's `plainToInstance()`.
+
+## Merge into an entity
+
+`merge()` copies data into an existing entity:
+
+```ts
+const user = await this.users.findOneOrFail({ _id: id });
+this.users.merge(user, { name: 'Ada L.', address: { city: 'London' } });
+// name is replaced, address.city is replaced, address.street is kept
+```
+
+| Value of the data   | In the entity                                           |
+| ------------------- | ------------------------------------------------------- |
+| a sub object        | merged: its other properties are kept                   |
+| an array            | replaces the array                                      |
+| `null`              | sets `null`                                             |
+| `undefined`         | ignored                                                 |
+| any other value     | replaces the value                                      |
+
+`merge()` does not save: call `save()` or `patch()` after it. It is what `EntityService.update()` uses.
 
 ## Slugs
 
-`@Slugify` fills an empty property with a slug (with [slugify](https://github.com/simov/slugify)) when an instance is created with `fromPlain()`:
+`@Slugify` fills an empty property with a slug (with [slugify](https://github.com/simov/slugify)) when an entity is created with `fromPlain()`:
 
 ```ts
-@Collection('articles')
-export class Article extends Entity {
+@Collection('products')
+export class Product extends Entity {
     @IsString()
-    title: string;
+    name: string;
 
-    @Slugify<Article>({ keys: ['title'], options: { lower: true, strict: true } })
+    @Slugify<Product>({ keys: ['name'], expose: true, options: { lower: true, strict: true } })
     @IsString()
     slug: string;
-
-    // or with a function
-    @Slugify<Article>({ generate: (article) => `${article.title} ${article.createdAt.getFullYear()}` })
-    @IsString()
-    slugWithYear: string;
 }
 ```
 
-An existing value is kept. `expose: true` adds `@Expose()` to the property.
+```ts
+this.products.fromPlain({ name: 'Summer T-shirt' }).slug; // 'summer-t-shirt'
+```
 
-Next: [Change streams](https://github.com/Pop-Code/nestjs-mongo/wiki/Change-streams)
+| Option     | Does                                                                         |
+| ---------- | ---------------------------------------------------------------------------- |
+| `keys`     | the properties of the slug, in order                                         |
+| `generate` | a function that returns the text of the slug, instead of `keys`              |
+| `options`  | the options of slugify (`lower`, `strict`, `replacement`...)                 |
+| `expose`   | adds `@Expose()`: needed to create the slug when the data has no `slug` key |
+
+An existing value is kept.
+
+Next: [Errors](https://github.com/Pop-Code/nestjs-mongo/wiki/Errors)

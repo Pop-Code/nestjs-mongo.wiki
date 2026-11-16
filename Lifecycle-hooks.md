@@ -1,6 +1,10 @@
 Decorate the methods of a model to run them when its entities are written, deleted or loaded.
 A hook is a method of the entity: it works with the entity itself (its own properties).
 
+## Example
+
+This `User` lowercases its email and hashes its password before it is saved, and remembers its email when it is loaded:
+
 ```ts
 import { randomBytes, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -55,6 +59,8 @@ const user = Object.assign(new User(), { email: 'Ada@Example.com', __password: '
 await this.users.save(user); // email is lowercased, passwordHash is set, then the user is validated and inserted
 ```
 
+## The hooks
+
 | Decorator         | Runs                                                                                                        |
 | ----------------- | ----------------------------------------------------------------------------------------------------------- |
 | `@BeforeInsert()` | before `save()` inserts the entity, and before `insertMany()`                                               |
@@ -66,6 +72,8 @@ await this.users.save(user); // email is lowercased, passwordHash is set, then t
 | `@BeforeDelete()` | before `deleteOne()` / `deleteMany()` delete the entity (also for a soft delete and the cascades)           |
 | `@AfterDelete()`  | after `deleteOne()` / `deleteMany()` / `findOneAndDelete()` delete the entity                               |
 | `@AfterLoad()`    | after an entity is loaded from the database (`find`, `findOne`, `findOneAndUpdate`, `aggregate` with `as`, change streams of `EntityService.subscribe()`) |
+
+## Rules
 
 - The before hooks run **before the validation**: they can set the properties to validate.
 - `@AfterLoad()` methods must be synchronous (the cursors map their documents synchronously).
@@ -95,6 +103,6 @@ export class UserService {
 ```
 
 Keep these side effects out of a transaction function: the driver may run it more than once, and it can still be aborted.
-To react to the changes of a collection whatever made them, use [`EntityService.subscribe()`](https://github.com/Pop-Code/nestjs-mongo/wiki/Change-streams).
+To react to the changes of a collection whatever made them, use a [change stream](https://github.com/Pop-Code/nestjs-mongo/wiki/Change-streams).
 
-Next: [Soft delete and versioning](https://github.com/Pop-Code/nestjs-mongo/wiki/Soft-delete-and-versioning)
+Next: [Transactions](https://github.com/Pop-Code/nestjs-mongo/wiki/Transactions)

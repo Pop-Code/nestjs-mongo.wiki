@@ -28,8 +28,25 @@ The requirements are the ones of v0.16. The changes below apply when upgrading f
 
 ## New
 
-See the guides: [Queries and updates](https://github.com/Pop-Code/nestjs-mongo/wiki/Queries-and-updates), [Lifecycle hooks](https://github.com/Pop-Code/nestjs-mongo/wiki/Lifecycle-hooks),
-[Soft delete and versioning](https://github.com/Pop-Code/nestjs-mongo/wiki/Soft-delete-and-versioning), [`@Transactional()`](https://github.com/Pop-Code/nestjs-mongo/wiki/Transactions#transactional),
-[relationships loading](https://github.com/Pop-Code/nestjs-mongo/wiki/Relationships#for-a-list-of-entities), [schema validation](https://github.com/Pop-Code/nestjs-mongo/wiki/Validation-and-indexes#schema-validation),
-[Migrations](https://github.com/Pop-Code/nestjs-mongo/wiki/Migrations), [Health checks](https://github.com/Pop-Code/nestjs-mongo/wiki/Health-checks) and [Testing](https://github.com/Pop-Code/nestjs-mongo/wiki/Testing).
+| Feature                                                    | Guide                                                                 |
+| ---------------------------------------------------------- | --------------------------------------------------------------------- |
+| `findById`, `findOneOrFail`, `exists`, `distinct`...       | [Finding entities](https://github.com/Pop-Code/nestjs-mongo/wiki/Finding-entities)                     |
+| `paginate`, `paginateByCursor`                             | [Pagination](https://github.com/Pop-Code/nestjs-mongo/wiki/Pagination)                                 |
+| `aggregate` with `as`                                      | [Aggregations](https://github.com/Pop-Code/nestjs-mongo/wiki/Aggregations)                             |
+| `patch`, `insertMany`, `saveMany`                          | [Saving entities](https://github.com/Pop-Code/nestjs-mongo/wiki/Saving-entities)                       |
+| `updateOne`, `findOneAndUpdate`, `upsert`, `bulkWrite`     | [Atomic updates](https://github.com/Pop-Code/nestjs-mongo/wiki/Atomic-updates)                         |
+| `@DeletedAt()`                                             | [Soft delete](https://github.com/Pop-Code/nestjs-mongo/wiki/Soft-delete)                               |
+| `@Version()`                                               | [Optimistic locking](https://github.com/Pop-Code/nestjs-mongo/wiki/Optimistic-locking)                 |
+| `populate`, `findWithRelationships`                        | [Loading relationships](https://github.com/Pop-Code/nestjs-mongo/wiki/Loading-relationships)           |
+| `@BeforeInsert()`, `@AfterLoad()`...                       | [Lifecycle hooks](https://github.com/Pop-Code/nestjs-mongo/wiki/Lifecycle-hooks)                       |
+| `@Transactional()`, `withTransaction()`                    | [Transactions](https://github.com/Pop-Code/nestjs-mongo/wiki/Transactions)                             |
+| `@Embedded()`, `@Field()`                                  | [Embedded documents and types](https://github.com/Pop-Code/nestjs-mongo/wiki/Embedded-documents-and-types) |
+| class `@Index()`, `syncIndexes`                            | [Indexes](https://github.com/Pop-Code/nestjs-mongo/wiki/Indexes)                                       |
+| `schemaValidation`                                         | [Validation](https://github.com/Pop-Code/nestjs-mongo/wiki/Validation#schema-validation)               |
+| `forRoot()`, `useClass`, `useExisting`                     | [Configuration](https://github.com/Pop-Code/nestjs-mongo/wiki/Configuration)                           |
+| the exceptions                                             | [Errors](https://github.com/Pop-Code/nestjs-mongo/wiki/Errors)                                         |
+| `MigrationRunner`, `nestjs-mongo migrate`                  | [Migrations](https://github.com/Pop-Code/nestjs-mongo/wiki/Migrations)                                 |
+| `MongoHealthIndicator`                                     | [Health checks](https://github.com/Pop-Code/nestjs-mongo/wiki/Health-checks)                           |
+| `nestjs-mongo/testing`                                     | [Testing](https://github.com/Pop-Code/nestjs-mongo/wiki/Testing)                                       |
+
 The full list is in the [Changelog](https://github.com/Pop-Code/nestjs-mongo/blob/master/CHANGELOG.md).

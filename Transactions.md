@@ -1,11 +1,11 @@
-Transactions require a replica set. With the mongodb driver, every operation of a transaction must receive the `session`.
-nestjs-mongo can store the session in an async context instead, so every operation of the manager, of the repositories
-and of the validators (`@IsUnique`, `@IsValidRelationship`) uses it automatically.
+A transaction groups several writes: they are all committed, or none is. Transactions require a replica set.
+
+With the driver, every operation of a transaction must receive the session. nestjs-mongo keeps the session in an async context instead:
+the repositories, the entity manager and the validators use it without passing it around.
 
 ## `@Transactional()`
 
-Decorate a method to run it in a transaction: every operation of the manager in the method (and in the methods it calls) uses the session of the transaction.
-It is committed when the method resolves, and aborted when it throws:
+Decorate a method to run it in a transaction. It is committed when the method resolves, and aborted when it throws:
 
 ```ts
 import { Transactional } from 'nestjs-mongo';
@@ -13,63 +13,58 @@ import { Transactional } from 'nestjs-mongo';
 @Injectable()
 export class OrderService {
     constructor(
-        @InjectEntityManager() private readonly em: EntityManager,
-        private readonly invoiceService: InvoiceService
+        @InjectRepository(Order) private readonly orders: EntityRepository<Order>,
+        @InjectRepository(Product) private readonly products: EntityRepository<Product>
     ) {}
 
     @Transactional()
-    async checkout(customerId: ObjectId) {
-        const order = await this.em.save(Object.assign(new Order(), { customerId }));
-        await this.invoiceService.create(order); // runs in the same transaction, even if it is @Transactional() too
-        await this.em.deleteOne(Cart, { customerId });
-        return order;
+    async checkout(userId: ObjectId, productIds: ObjectId[]): Promise<Order> {
+        for (const productId of productIds) {
+            const product = await this.products.findOneAndUpdate(
+                { _id: productId, stock: { $gt: 0 } },
+                { $inc: { stock: -1 } }
+            );
+            if (product === undefined) {
+                throw new ConflictException('A product is out of stock'); // aborts: no stock is changed
+            }
+        }
+        return await this.orders.save(Object.assign(new Order(), { userId, productIds }));
     }
 }
 ```
 
-- A `@Transactional()` method called in a transaction of the same connection runs in this transaction (no nested transaction).
-- Options: `connectionName` (for a [named connection](https://github.com/Pop-Code/nestjs-mongo/wiki/Multiple-connections)), `transactionOptions` and `sessionOptions` of the driver.
-- The method may run more than once: the driver retries the transaction on transient errors.
+| Option               | Does                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `connectionName`     | runs the transaction on a [named connection](https://github.com/Pop-Code/nestjs-mongo/wiki/Multiple-connections) |
+| `transactionOptions` | the `TransactionOptions` of the driver (read and write concern...)                             |
+| `sessionOptions`     | the `ClientSessionOptions` of the driver                                                       |
 
-`em.withTransaction(fn, options)` does the same for a function, and returns its result:
+A `@Transactional()` method called inside a transaction of the same connection joins it: there is one transaction.
+
+## `withTransaction()`
+
+The same for a function, which returns its result:
 
 ```ts
-const order = await this.em.withTransaction(async (session) => {
-    return await this.em.save(Object.assign(new Order(), { customerId }));
+const order = await this.em.withTransaction(async () => {
+    await this.products.updateOne({ _id: productId }, { $inc: { stock: -1 } });
+    return await this.orders.save(Object.assign(new Order(), { userId, productIds: [productId] }));
 });
 ```
 
-## In a transaction function
+## Rules
 
-```ts
-await this.em.startSessionWithTransaction(
-    async (session) => {
-        const order = await this.em.save(Object.assign(new Order(), { customerId }));
-        await this.em.save(Object.assign(new Invoice(), { orderId: order._id })); // @IsValidRelationship sees the order
-        await this.em.deleteOne(Cart, { customerId });
-    },
-    { useContext: true }
-);
-```
-
-- The function runs in `session.withTransaction()`: it is committed when it resolves, aborted when it throws, and retried by the driver on transient errors (so it must be safe to run again).
-- `useContext: true` stores the session in a [session context](#the-session-context). Without it, pass `{ session }` to each operation yourself.
-- Options: `transactionOptions` (read/write concern...) and `sessionOptions` of the driver.
-- Run the operations one after the other (`await` each one). Do not use `Promise.all` inside a transaction: the driver does not support parallel operations on a session.
-  The validators already queue their queries for this reason.
-
-## The session context
-
-The session is stored with Node's [`AsyncLocalStorage`](https://nodejs.org/api/async_context.html#class-asynclocalstorage):
-everything called from the transaction function, sync or async, sees it, and concurrent requests never share it.
-
-`startSessionWithTransaction(..., { useContext: true })` opens its own context for the duration of the transaction.
-It works anywhere (an HTTP request, a CLI command, a queue consumer, a test), without any setup, and it does not change the session of an outer context.
+- **The function may run more than once**: the driver retries the transaction on transient errors. Do not send emails or call other services inside;
+  do it after the transaction.
+- **Run the operations one after the other** (`await` each one). Do not use `Promise.all` on the writes of a transaction: the driver does not support
+  parallel operations on a session. The validators already run their queries one after the other.
+- The writes of the [native collection](https://github.com/Pop-Code/nestjs-mongo/wiki/Finding-entities) need the `session` option:
+  `await collection.insertOne(doc, { session })` (the function receives the session).
 
 ## Sharing a session in a request
 
-To set a session yourself (with the low level methods below) and share it with everything that handles a request, apply `SessionLoaderMiddleware`:
-it runs each request in its own context.
+The context of a transaction exists only while the transaction runs. To set a session yourself and share it with everything that handles a request,
+apply `SessionLoaderMiddleware`: it runs each request in its own context.
 
 ```ts
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
@@ -83,27 +78,29 @@ export class AppModule implements NestModule {
 }
 ```
 
-Outside of a request, open a context with `runInSessionContext()`:
-
 ```ts
-import { runInSessionContext } from 'nestjs-mongo';
-
-await runInSessionContext(async () => {
-    const session = em.getClient().startSession();
-    em.setSessionContext(session);
-    try {
-        /* every operation here uses the session */
-    } finally {
-        em.clearSessionContext();
-        await session.endSession();
-    }
-});
+const session = this.em.getClient().startSession();
+this.em.setSessionContext(session); // every operation of this request now uses the session
+try {
+    await session.withTransaction(async () => {
+        /* ... */
+    });
+} finally {
+    this.em.clearSessionContext();
+    await session.endSession();
+}
 ```
 
-## Low level
+Outside of a request (a script, a queue consumer), open a context with `runInSessionContext(async () => { ... })`.
 
-`em.setSessionContext(session)`, `em.getSessionContext()` and `em.clearSessionContext()` manage the session of the current context directly,
-if you start and end sessions yourself. `setSessionContext()` throws `No session context: ...` when the code does not run in a context
-(`runInSessionContext()` or `SessionLoaderMiddleware`). `hasSessionContext()` tells whether the code runs in one.
+| Method                             | Does                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `em.setSessionContext(session)`    | sets the session of the current context (throws `No session context` outside of one)    |
+| `em.getSessionContext()`           | the `{ session }` of the current context, or `undefined`                                 |
+| `em.clearSessionContext()`         | removes the session of the current context                                               |
+| `runInSessionContext(fn)`          | runs `fn` in a new context                                                               |
+| `hasSessionContext()`              | tells whether the code runs in a context                                                 |
 
-Next: [Serialization](https://github.com/Pop-Code/nestjs-mongo/wiki/Serialization)
+`em.startSessionWithTransaction(fn, { useContext: true })` is the lower level form of `withTransaction()`: it returns the session instead of the result.
+
+Next: [Change streams](https://github.com/Pop-Code/nestjs-mongo/wiki/Change-streams)

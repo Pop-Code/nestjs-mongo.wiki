@@ -1,6 +1,8 @@
 A migration changes the data or the collections of the database, once. The executed migrations are recorded in a collection (`migrations` by default),
 and a lock prevents two processes from running them at the same time.
 
+## Write migrations
+
 ```ts
 // migrations.ts
 import { Migration } from 'nestjs-mongo';
@@ -25,7 +27,12 @@ export const migrations: Migration[] = [
 ];
 ```
 
-The migrations run in the order of the list. The names must be unique: never rename or remove an executed migration.
+- The migrations run in the order of the list.
+- The names must be unique: never rename or remove an executed migration.
+- `down` is optional: a migration without `down` can not be reverted.
+- With `transaction: true`, the migration runs in a transaction and receives its `session` (requires a replica set).
+
+Run them in one of three ways.
 
 ## When the application starts
 

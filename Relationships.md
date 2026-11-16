@@ -1,162 +1,100 @@
-A relationship is a property that stores the `ObjectId` (or an array of `ObjectId`) of other entities.
+A relationship is a property that holds the `_id` of another entity (or a list of `_id`). MongoDB has no foreign keys:
+the module validates the references, loads them, and deletes them in cascade.
+
+## Declare a relationship
 
 ```ts
 import { ObjectId } from 'mongodb';
 import { Collection, Entity, IsValidRelationship, Relationship } from 'nestjs-mongo';
 
-@Collection('posts')
-export class Post extends Entity {
-    @Relationship(() => User) // the target model
-    @IsValidRelationship() // the user must exist
-    authorId: ObjectId;
-
-    @Relationship({ type: () => Tag, isArray: true })
+@Collection('orders')
+export class Order extends Entity {
+    @Relationship(() => User) // one user
     @IsValidRelationship()
-    @IsOptional()
-    tagIds?: ObjectId[];
+    userId: ObjectId;
+
+    @Relationship({ type: () => Product, isArray: true }) // a list of products
+    @IsValidRelationship()
+    productIds: ObjectId[] = [];
+
+    @Relationship(() => Coupon)
+    @IsValidRelationship()
+    @IsOptional() // an optional relationship
+    couponId?: ObjectId;
 }
 ```
 
 `@Relationship`:
 
-- transforms the value from/to `ObjectId` (like `@TypeObjectId`),
+- converts the value to `ObjectId` (a hex string from a request body becomes an `ObjectId`),
 - creates an index on the property (named `<Class>_<property>_relationship`),
-- stores metadata used by `getRelationship(s)`, `@IsValidRelationship` and cascades.
+- tells the module the related model, for the validation, the loading and the cascades.
 
-The target type can be:
+## The related model
 
-| Form                         | Use                                                                          |
-| ---------------------------- | ---------------------------------------------------------------------------- |
-| `() => User`                 | the usual form. The function avoids problems with circular imports           |
-| `'User'`                     | the name of a registered model, when even a function causes circular imports |
-| `(post) => (post.x ? A : B)` | a [dynamic type](#dynamic-types), computed from the entity                   |
+| Form                           | When                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `() => User`                   | the usual form (the function avoids the problems of circular imports)                                  |
+| `'User'`                       | the name of a registered model, when even a function causes circular imports                          |
+| `(entity) => User` or `false`  | a [dynamic type](#dynamic-types): the model depends on the entity                                      |
 
-Options: `type`, `isArray`, `cascade` (`[CascadeType.DELETE]`), `index` (`{ description }` to change the index: `unique`, compound `key`...) and `possibleTypes` (dynamic types).
+## Options
 
-## Loading relationships
-
-```ts
-const author = await this.em.getRelationship<User>(post, 'authorId'); // User | undefined
-const tags = await this.em.getRelationships<Tag>(post, 'tagIds'); // Tag[]
-// or with a repository
-const author = await this.posts.getRelationship<User>(post, 'authorId');
-```
-
-`getRelationship` returns `undefined` when the property is empty. `getRelationships` returns `[]` when the property is empty,
-and only the entities that exist. Using the wrong one for the `isArray` setting throws an error.
-
-The property name is checked: it must be a property of the entity.
-
-### For a list of entities
-
-Loading the relationship of each entity runs one query per entity. `populate()` loads the relationships of a property for a list of entities
-with one query per related model, and returns them by the hexadecimal string of their `_id`:
-
-```ts
-const posts = await (await this.posts.find({ published: true })).toArray();
-const authors = await this.posts.populate<User>(posts, 'authorId'); // Map<string, User>
-for (const post of posts) {
-    const author = authors.get(post.authorId.toHexString());
-}
-```
-
-It works with array and [dynamic](#dynamic-types) relationships.
-
-### In the same query
-
-`findWithRelationships()` finds the entities and loads their relationships in one aggregation (`$lookup`):
-
-```ts
-const results = await this.posts.findWithRelationships({ published: true }, ['authorId', 'tagIds'], {
-    sort: { createdAt: -1 },
-    limit: 20
-});
-for (const { entity, relationships } of results) {
-    if (relationships.authorId instanceof User) {
-        // relationships.authorId is a User here
-    }
-    const tags = relationships.tagIds; // an array for an isArray relationship
-}
-```
-
-- A relationship is an entity, or `undefined` when it does not exist. An array relationship is a list of the entities that exist.
-- The relationships are instances of their models: check them with `instanceof`.
-- The soft deleted related documents are ignored, unless `withDeleted: true`. Options: `sort`, `skip`, `limit`, `withDeleted`.
-- The relationships must have a static type (a class or a model name): use `populate()` for the [dynamic types](#dynamic-types).
+| Option          | Does                                                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `type`          | the related model (the forms above)                                                                           |
+| `isArray`       | the property holds a list of `_id`                                                                            |
+| `cascade`       | `[CascadeType.DELETE]`: see [Cascade delete](https://github.com/Pop-Code/nestjs-mongo/wiki/Cascade-delete)    |
+| `index`         | `{ description }` changes the index (`unique`, a compound `key`...)                                          |
+| `possibleTypes` | the values of a dynamic type, see [Dynamic types](#dynamic-types)                                             |
 
 ## Validation
 
-`@IsValidRelationship()` checks on save that every referenced entity exists. Add your own rules with `with`, an async function
-that receives the entity and the loaded relationship (an entity, or an array for `isArray`), and returns `true` or an error message:
+`@IsValidRelationship()` checks on save that the referenced documents exist:
 
 ```ts
-@Relationship(() => User)
+const order = Object.assign(new Order(), { userId: new ObjectId(), productIds: [] });
+await this.orders.save(order); // EntityValidationException, error: "The property userId contains an invalid relationship"
+```
+
+For a list, the ids are checked with one query, and the error gives the index of each invalid id.
+
+Add your own rule with `with`: an async function that receives the entity and the loaded relationship, and returns `true` or an error message:
+
+```ts
+@Relationship({ type: () => Product, isArray: true })
 @IsValidRelationship({
-    with: async (post: Post, author: User) => (author.active ? true : 'The author must be active')
+    with: async (order: Order, products: Product[]) =>
+        products.every((product) => product.stock > 0) ? true : 'A product is out of stock'
 })
-authorId: ObjectId;
+productIds: ObjectId[] = [];
 ```
-
-Combine it with `@IsOptional()` for optional relationships. All class-validator options (`groups`, `message`...) are supported.
-An array of ids is checked with one query, and the error gives the index of each invalid id.
-
-## Cascade delete
-
-With `cascade: [CascadeType.DELETE]`, deleting an entity through the manager or a repository (`deleteOne` / `deleteMany`) also deletes the related entities:
-
-```ts
-@Collection('comments')
-export class Comment extends Entity {
-    // deleting a Post deletes its comments
-    @Relationship({ type: () => Post, cascade: [CascadeType.DELETE] })
-    @IsValidRelationship()
-    postId: ObjectId;
-}
-
-@Collection('galleries')
-export class Gallery extends Entity {
-    // isArray: deleting a Gallery deletes the referenced pictures
-    @Relationship({ type: () => Picture, isArray: true, cascade: [CascadeType.DELETE] })
-    pictureIds: ObjectId[];
-}
-```
-
-- On a single relationship, the cascade goes from the **target to the owner**: deleting the `Post` deletes the `Comment`s whose `postId` is the post.
-- On an array relationship, it goes from the **owner to the targets**: deleting the `Gallery` deletes the `Picture`s in `pictureIds`.
-- Cascades are recursive (a post deletes its comments, which delete their own children...).
-- The model that declares the relationship must be registered with `forFeature()`: cascades are set up when it is registered.
-- The related entities of a model with a [`@DeletedAt()`](https://github.com/Pop-Code/nestjs-mongo/wiki/Soft-delete-and-versioning#soft-delete) property are soft deleted
-  (unless the delete has `hard: true`), and their [delete hooks](https://github.com/Pop-Code/nestjs-mongo/wiki/Lifecycle-hooks) run.
-- Cascades only run through `deleteOne` / `deleteMany` / `findOneAndDelete` of the manager or repositories, not through the native collection.
-  Run the delete in a [transaction](https://github.com/Pop-Code/nestjs-mongo/wiki/Transactions) to make the whole cascade atomic.
 
 ## Dynamic types
 
-When a property can reference different models, return the type from the entity, and list the possible values of the
-discriminator property in `possibleTypes` (needed to set up cascades for every type):
+When a property can reference several models, return the model from the entity, and list the possible values of the property that decides it:
 
 ```ts
-export enum OwnerType {
-    User = 'User',
-    Team = 'Team'
+export enum ReviewTarget {
+    Product = 'Product',
+    Shop = 'Shop'
 }
 
-@Collection('files')
-export class File extends Entity {
-    @IsEnum(OwnerType)
-    ownerType: OwnerType;
+@Collection('reviews')
+export class Review extends Entity {
+    @IsEnum(ReviewTarget)
+    targetType: ReviewTarget;
 
-    @Relationship<User | Team>({
-        type: (file: File) =>
-            file.ownerType === OwnerType.User ? User : file.ownerType === OwnerType.Team ? Team : false,
-        possibleTypes: { property: 'ownerType', values: Object.values(OwnerType) },
-        cascade: [CascadeType.DELETE]
+    @Relationship<Product | Shop>({
+        type: (review: Review) =>
+            review.targetType === ReviewTarget.Product ? Product : review.targetType === ReviewTarget.Shop ? Shop : false,
+        possibleTypes: { property: 'targetType', values: Object.values(ReviewTarget) }
     })
     @IsValidRelationship()
-    ownerId: ObjectId;
+    targetId: ObjectId;
 }
 ```
 
-Return `false` when the type can not be determined: loading the relationship then throws an error.
+Return `false` when the model can not be decided: loading the relationship then throws an error. `possibleTypes` is needed for the cascades.
 
-Next: [Validation and indexes](https://github.com/Pop-Code/nestjs-mongo/wiki/Validation-and-indexes)
+Next: [Loading relationships](https://github.com/Pop-Code/nestjs-mongo/wiki/Loading-relationships)
