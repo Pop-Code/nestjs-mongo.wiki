@@ -45,6 +45,45 @@ const author = await this.posts.getRelationship<User>(post, 'authorId');
 `getRelationship` returns `undefined` when the property is empty. `getRelationships` returns `[]` when the property is empty,
 and only the entities that exist. Using the wrong one for the `isArray` setting throws an error.
 
+The property name is checked: it must be a property of the entity.
+
+### For a list of entities
+
+Loading the relationship of each entity runs one query per entity. `populate()` loads the relationships of a property for a list of entities
+with one query per related model, and returns them by the hexadecimal string of their `_id`:
+
+```ts
+const posts = await (await this.posts.find({ published: true })).toArray();
+const authors = await this.posts.populate<User>(posts, 'authorId'); // Map<string, User>
+for (const post of posts) {
+    const author = authors.get(post.authorId.toHexString());
+}
+```
+
+It works with array and [dynamic](#dynamic-types) relationships.
+
+### In the same query
+
+`findWithRelationships()` finds the entities and loads their relationships in one aggregation (`$lookup`):
+
+```ts
+const results = await this.posts.findWithRelationships({ published: true }, ['authorId', 'tagIds'], {
+    sort: { createdAt: -1 },
+    limit: 20
+});
+for (const { entity, relationships } of results) {
+    if (relationships.authorId instanceof User) {
+        // relationships.authorId is a User here
+    }
+    const tags = relationships.tagIds; // an array for an isArray relationship
+}
+```
+
+- A relationship is an entity, or `undefined` when it does not exist. An array relationship is a list of the entities that exist.
+- The relationships are instances of their models: check them with `instanceof`.
+- The soft deleted related documents are ignored, unless `withDeleted: true`. Options: `sort`, `skip`, `limit`, `withDeleted`.
+- The relationships must have a static type (a class or a model name): use `populate()` for the [dynamic types](#dynamic-types).
+
 ## Validation
 
 `@IsValidRelationship()` checks on save that every referenced entity exists. Add your own rules with `with`, an async function
@@ -59,6 +98,7 @@ authorId: ObjectId;
 ```
 
 Combine it with `@IsOptional()` for optional relationships. All class-validator options (`groups`, `message`...) are supported.
+An array of ids is checked with one query, and the error gives the index of each invalid id.
 
 ## Cascade delete
 
@@ -85,7 +125,9 @@ export class Gallery extends Entity {
 - On an array relationship, it goes from the **owner to the targets**: deleting the `Gallery` deletes the `Picture`s in `pictureIds`.
 - Cascades are recursive (a post deletes its comments, which delete their own children...).
 - The model that declares the relationship must be registered with `forFeature()`: cascades are set up when it is registered.
-- Cascades only run through `deleteOne` / `deleteMany` of the manager or repositories, not through the native collection.
+- The related entities of a model with a [`@DeletedAt()`](https://github.com/Pop-Code/nestjs-mongo/wiki/Soft-delete-and-versioning#soft-delete) property are soft deleted
+  (unless the delete has `hard: true`), and their [delete hooks](https://github.com/Pop-Code/nestjs-mongo/wiki/Lifecycle-hooks) run.
+- Cascades only run through `deleteOne` / `deleteMany` / `findOneAndDelete` of the manager or repositories, not through the native collection.
   Run the delete in a [transaction](https://github.com/Pop-Code/nestjs-mongo/wiki/Transactions) to make the whole cascade atomic.
 
 ## Dynamic types

@@ -1,14 +1,18 @@
 ## From plain objects
 
-`fromPlain()` (on the manager or a repository) uses class-transformer to build a model instance, for example from a request body:
+`fromPlain()` (on the manager or a repository) builds a model instance, for example from a request body, with the
+[loading decorators](https://github.com/Pop-Code/nestjs-mongo/wiki/Entities-and-repositories#loading-documents) of the model:
 
 ```ts
 const user = this.users.fromPlain(body); // a User instance, ObjectId strings become ObjectId
 ```
 
-`merge(entity, data)` deep merges data into an existing entity (`undefined` values of `data` are ignored). It is what `EntityService.update()` uses.
+Pass class-transformer options (`fromPlain(body, { groups: ['admin'] })`) to build the instance with class-transformer's `plainToInstance()` instead.
 
-Properties starting with `__` are excluded from the transformations: use the prefix for runtime-only state.
+`merge(entity, data)` merges data into an existing entity: the sub objects are merged (their other properties are kept), the arrays and the
+other values replace the values of the entity (`null` included), and the `undefined` values of `data` are ignored. It is what `EntityService.update()` uses.
+
+Properties starting with `__`, and the `__proto__`, `constructor` and `prototype` keys, are excluded from the transformations: use the `__` prefix for runtime-only state.
 
 ## To plain objects
 
@@ -17,7 +21,7 @@ Models extend `Entity`, which is `@Serializable()`. It adds two methods:
 | Method        | Returns                                                                                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `serialize()` | a plain object built with class-transformer (`instanceToPlain`): `@Exclude()` / `@Expose()` apply, ObjectIds become hex strings                                    |
-| `toJSON()`    | the own properties and the getters, without the `__` properties. `JSON.stringify` (and so NestJS responses) uses it. class-transformer decorators do **not** apply |
+| `toJSON()`    | the own properties and the getters, without the `__` properties and the `@Exclude()` properties and getters. `JSON.stringify` (and so NestJS responses) uses it |
 
 ```ts
 @Collection('users')
@@ -43,8 +47,7 @@ async get(@Param('id', RequiredRelationshipPipe) user: User) {
 }
 ```
 
-> **Warning:** returning the entity itself (`return user;`) goes through `toJSON()`, which ignores `@Exclude()`: `passwordHash` would be in the response.
-> Return `serialize()` when a model has excluded properties.
+Returning the entity itself (`return user;`) goes through `toJSON()`: `passwordHash` is not in the response either, but the ObjectIds are not converted by class-transformer.
 
 `@Serializable()` works on any class (`Filter` and `PaginatedData` use it too).
 

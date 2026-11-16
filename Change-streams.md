@@ -13,11 +13,13 @@ stream.on('change', (change) => {
 await stream.close();
 ```
 
-The documents of the events are plain documents: use `fromPlain()` to get model instances.
+The streams opened with `watch()` are closed when the module is destroyed (the application shuts down).
+
+The documents of the events are plain documents: use `em.hydrate(Model, doc)` to get model instances.
 
 ## `EntityService.subscribe()`
 
-`subscribe()` watches the collection of the service, transforms `fullDocument` to a model instance, and calls your callback with an event name
+`subscribe()` watches the collection of the service, loads `fullDocument` as a model instance (its `@AfterLoad()` hooks run), and calls your callback with an event name
 built from the operation and the model name (`onInsertUser`, `onUpdateUser`, `onReplaceUser`, `onDeleteUser`...):
 
 ```ts

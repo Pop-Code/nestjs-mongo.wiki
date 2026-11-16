@@ -2,6 +2,40 @@ Transactions require a replica set. With the mongodb driver, every operation of 
 nestjs-mongo can store the session in an async context instead, so every operation of the manager, of the repositories
 and of the validators (`@IsUnique`, `@IsValidRelationship`) uses it automatically.
 
+## `@Transactional()`
+
+Decorate a method to run it in a transaction: every operation of the manager in the method (and in the methods it calls) uses the session of the transaction.
+It is committed when the method resolves, and aborted when it throws:
+
+```ts
+import { Transactional } from 'nestjs-mongo';
+
+@Injectable()
+export class OrderService {
+    constructor(@InjectEntityManager() private readonly em: EntityManager) {}
+
+    @Transactional()
+    async checkout(customerId: ObjectId) {
+        const order = await this.em.save(Object.assign(new Order(), { customerId }));
+        await this.invoices.create(order); // runs in the same transaction, even if it is @Transactional() too
+        await this.em.deleteOne(Cart, { customerId });
+        return order;
+    }
+}
+```
+
+- A `@Transactional()` method called in a transaction of the same connection runs in this transaction (no nested transaction).
+- Options: `connectionName` (for a [named connection](https://github.com/Pop-Code/nestjs-mongo/wiki/Multiple-connections)), `transactionOptions` and `sessionOptions` of the driver.
+- The method may run more than once: the driver retries the transaction on transient errors.
+
+`em.withTransaction(fn, options)` does the same for a function, and returns its result:
+
+```ts
+const order = await this.em.withTransaction(async (session) => {
+    return await this.em.save(Object.assign(new Order(), { customerId }));
+});
+```
+
 ## In a transaction function
 
 ```ts
